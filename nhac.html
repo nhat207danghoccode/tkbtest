@@ -687,10 +687,9 @@ $('lcTeam').addEventListener('click',e=>{const b=e.target.closest('.chp');if(!b|
 lcRender();setInterval(()=>{if(new Date().toDateString()!==lcDay)lcRender()},60000);
 
 
-// ---------- Lịch trực ----------
-// Sửa tên thành viên / nhóm xuất phát ở đây
-const DUTY_GROUPS={1:'Thanh + Như',2:'Hoa + T. My',3:'Vy + Nga',4:'Nam + Nhật',5:'Hằng + Nhung',6:'Nhi + Ý',7:'Trà My + H. Anh + Tâm'};
-const DUTY_START={'1D':5,'2D':5}; // nhóm trực T2 của tuần đi lâm sàng đầu tiên
+
+const DUTY_GROUPS={1:'Thanh + Như',2:'Hoa + T. My',3:'Vy + Na',4:'Nam + Nhật',5:'Hằng + Nhung',6:'Nhi + Ý',7:'Trà My + H. Anh + Tâm'};
+const DUTY_START={'1D':5,'2D':5}; 
 const DUTY_SLOTS=['Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy','Sáng CN','Chiều CN','Tối CN'];
 const DUTY_COL='#7C5CFF';
 const duMon=t=>{const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()};
