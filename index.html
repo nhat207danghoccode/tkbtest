@@ -2188,7 +2188,7 @@ const _load=load;load=function(){updLabel();return _load.apply(this,arguments)};
 const sw=document.getElementById('autoSwitch');if(sw&&!sw.querySelector('i'))sw.innerHTML='<i></i>';
 new MutationObserver(()=>{if(!sw.querySelector('i'))sw.innerHTML='<i></i>'}).observe(sw,{childList:true});
 document.querySelector('.status-badge .refresh').onclick=()=>{try{load()}catch(e){}};
-const KEY='tkb_study_log',STUDY_URL='https://nhat207danghoccode.github.io/vaicanho/',MAP_URL='bv.html';
+const KEY='tkb_study_log',STUDY_URL='tn.html',MAP_URL='bv.html';
 const load_=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'{"log":[],"seen":0}')}catch(e){return{log:[],seen:0}}};
 const save_=d=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}};
 let view='home',cur=null;
