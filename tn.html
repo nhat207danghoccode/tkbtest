@@ -5180,3 +5180,91 @@ body.gt-on .q-item.answered .q-gt,body.gt-on.gt-revealed .q-item .q-gt{display:b
  <button id="fortuneTabClose" type="button" onclick="closeFortuneTab()" aria-label="Đóng bói toán">×</button>
  <iframe id="fortuneTabFrame" title="Bói toán" allow="fullscreen"></iframe>
 </div>
+<style id="tnEmbedIosFix">
+html.tn-embed-ios{height:100%!important;overflow:hidden!important}
+html.tn-embed-ios body{height:100%!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain}
+</style>
+<script>
+/* Fix iOS Safari: when tn.html runs inside an iframe (Học tập tab of index.html),
+   window.scrollTo / scrollIntoView do nothing. Make <body> the scroller and route
+   all scroll calls to it. Only active when embedded on iOS/iPadOS. */
+(function(){
+  var embedded; try{embedded = window.self !== window.top;}catch(e){embedded = true;}
+  var ua = navigator.userAgent || "";
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if(!embedded || !isIOS) return;
+
+  document.documentElement.classList.add("tn-embed-ios");
+  var sc = document.body;
+  var anim = 0;
+
+  function maxTop(){ return Math.max(0, sc.scrollHeight - sc.clientHeight); }
+  function go(top, smooth){
+    top = Math.max(0, Math.min(maxTop(), Math.round(top || 0)));
+    if(anim){ cancelAnimationFrame(anim); anim = 0; }
+    var start = sc.scrollTop, dist = top - start;
+    if(!smooth || Math.abs(dist) < 2){ sc.scrollTop = top; return; }
+    var dur = Math.min(600, 250 + Math.abs(dist) / 8), t0 = null;
+    function step(ts){
+      if(t0 === null) t0 = ts;
+      var p = Math.min(1, (ts - t0) / dur);
+      var e = p < .5 ? 2*p*p : 1 - Math.pow(-2*p + 2, 2) / 2;
+      sc.scrollTop = start + dist * e;
+      anim = p < 1 ? requestAnimationFrame(step) : 0;
+    }
+    anim = requestAnimationFrame(step);
+  }
+  // stop the animation if the user touches the screen
+  sc.addEventListener("touchstart", function(){ if(anim){ cancelAnimationFrame(anim); anim = 0; } }, {passive:true});
+
+  function parse(a, b, rel){
+    var cur = rel ? sc.scrollTop : 0;
+    if(a && typeof a === "object"){
+      var t = (a.top != null) ? +a.top : (rel ? 0 : sc.scrollTop - cur);
+      return {top: cur + t, smooth: a.behavior === "smooth"};
+    }
+    return {top: cur + (+b || 0), smooth: false};
+  }
+  window.scrollTo = window.scroll = function(a, b){ var o = parse(a, b, false); go(o.top, o.smooth); };
+  window.scrollBy = function(a, b){ var o = parse(a, b, true); go(o.top, o.smooth); };
+
+  try{
+    Object.defineProperty(window, "scrollY", {configurable:true, get:function(){ return sc.scrollTop; }});
+    Object.defineProperty(window, "pageYOffset", {configurable:true, get:function(){ return sc.scrollTop; }});
+  }catch(e){}
+
+  // existing code listens to window "scroll" (back-to-top button) -> forward body scroll
+  sc.addEventListener("scroll", function(){
+    var ev; try{ ev = new Event("scroll"); }catch(e){ ev = document.createEvent("Event"); ev.initEvent("scroll", false, false); }
+    window.dispatchEvent(ev);
+  }, {passive:true});
+
+  var nativeSIV = Element.prototype.scrollIntoView;
+  function inNestedScroller(el){
+    for(var p = el.parentElement; p && p !== sc; p = p.parentElement){
+      var s = getComputedStyle(p), oy = s.overflowY;
+      if((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight + 1) return true;
+      if(s.position === "fixed") return true;
+    }
+    return !p;
+  }
+  Element.prototype.scrollIntoView = function(arg){
+    if(this === sc || this === document.documentElement || inNestedScroller(this)){
+      return nativeSIV.apply(this, arguments);
+    }
+    var block = "start", smooth = false;
+    if(arg === false) block = "end";
+    else if(arg && typeof arg === "object"){ block = arg.block || "start"; smooth = arg.behavior === "smooth"; }
+    var r = this.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+    var top = sc.scrollTop + (r.top - sr.top);
+    if(block === "center") top -= (sc.clientHeight - r.height) / 2;
+    else if(block === "end") top -= (sc.clientHeight - r.height);
+    else if(block === "nearest"){
+      var vt = sc.scrollTop, vb = vt + sc.clientHeight;
+      if(top >= vt && top + r.height <= vb) return;
+      if(top + r.height > vb) top -= (sc.clientHeight - r.height);
+    }
+    go(top, smooth);
+  };
+})();
+</script>
