@@ -2064,7 +2064,9 @@
 @keyframes streakRoll{from{transform:translateY(0)}to{transform:translateY(-24px)}}
 
 /* Performance: giảm layout/paint khi có nhiều câu hỏi; không đổi giao diện. */
-.q-item{content-visibility:auto;contain-intrinsic-size:180px;}
+.q-item{content-visibility:auto;contain-intrinsic-size:auto 200px;}
+.lazy-sentinel{height:1px;width:100%;pointer-events:none}
+.q-item:hover{box-shadow:var(--shadow-sm)}
 </style>
 
 <style id="custom-button-colors">
@@ -2833,8 +2835,9 @@ function showActiveContainer(){
 function clearAllContainers(){
     ["quiz-container","quiz-container-TF","quiz-container-MC"].forEach(id=>{
         const el = document.getElementById(id);
-        if(el) el.innerHTML = "";
+        if(el){ el.innerHTML = ""; el.__lazy = null; el.__lazyGenId = -1; }
     });
+    window.__lazyGen = (window.__lazyGen||0) + 1;
     cachedQuestionNodes = [];
     originalOrder = [];
     navBtnsCache = [];
@@ -3044,6 +3047,7 @@ function resetChips(){
 
 function applyChipFilter(filter){
     if(!cachedQuestionNodes.length) return;
+    { const c = getActiveContainer(); if(c && c.__lazy) requestAnimationFrame(()=>__lazyPump(c)); }
     cachedQuestionNodes.forEach(q => {
         const isAnswered = q.classList.contains("answered");
         const isWrong = q.classList.contains("wrong-question");
@@ -3159,21 +3163,28 @@ function switchTab(type, skipPartialPrompt){
     }
 
     const target=getActiveContainer();
-    const hasQuestions=!!target && target.children.length>0;
+    const hasQuestions=!!target && (target.__lazy ? target.__lazy.items.length>0 : target.children.length>0);
     if(hasQuestions){
-        cachedQuestionNodes=Array.from(target.children).filter(el=>el.classList.contains("q-item"));
-        originalOrder=[...cachedQuestionNodes];
+        if(target.__lazy){
+            cachedQuestionNodes=target.__lazy.all;
+            originalOrder=target.__lazy.orig;
+        }else{
+            cachedQuestionNodes=Array.from(target.children).filter(el=>el.classList.contains("q-item"));
+            originalOrder=[...cachedQuestionNodes];
+        }
         document.getElementById("totalQuestion").innerText=cachedQuestionNodes.length;
         correctCount=cachedQuestionNodes.filter(q=>q.classList.contains("answered")&&!q.classList.contains("wrong-question")).length;
         document.getElementById("correctAnswer").innerText=correctCount;
         updateTopProgress();
         showActiveContainer();
         buildNavPanel();
+        if(target.__lazy) requestAnimationFrame(()=>__lazyPump(target));
         return;
     }
 
     // Paint tab trước. Hai frame tạo ra một nhịp render thật sự cho browser.
     showActiveContainer();
+    window.scrollTo(0,0);
     requestAnimationFrame(()=>{
         if(currentTab!==type) return;
         requestAnimationFrame(()=>{
@@ -3208,6 +3219,7 @@ function confirmClearNote(){
 
 function toggleAllAnswers(){
     answersRevealed = !answersRevealed;
+    // Câu chưa dựng sẽ tự áp trạng thái answersRevealed khi được dựng
     const btn = document.getElementById("showAnswersBtn");
     if(btn){
         btn.innerHTML = answersRevealed
@@ -3235,8 +3247,9 @@ function toggleAllAnswers(){
 }
 
 function refreshCorrectnessInPlace(){
+    const __byId = new Map(parsedQuestionsDS.map(x=>[x.id,x]));
     cachedQuestionNodes.forEach(qBlock=>{
-        const item = parsedQuestionsDS.find(x => x.id === qBlock.dataset.questionId);
+        const item = __byId.get(qBlock.dataset.questionId);
         if(!item) return;
         const newCorrect = getCorrectAnswer(item);
         const answered = qBlock.classList.contains("answered");
@@ -3500,48 +3513,13 @@ function showCorrectStreak(count){
     streakAnimationTimer = setTimeout(() => overlay.classList.remove("show"), 1800);
 }
 
-function buildQuizHTML(){
-    window.__buildingQuiz = true;
-    const container=getActiveContainer();
-    container.innerHTML="";
-    correctCount=0;
-    document.getElementById("correctAnswer").innerText="0";
+/* ===== Lazy render: chỉ dựng & gắn câu hỏi khi kéo tới ===== */
+var LAZY_FIRST = 15;      // số câu hiện ngay
+var LAZY_STEP = 12;       // số câu gắn thêm mỗi lần kéo tới
+var LAZY_MARGIN = 1400;   // px: bắt đầu tải trước khi chạm đáy
+window.__lazyGen = 0;
 
-    let sourceQuestions;
-    // Cache phân loại để không filter lại toàn bộ dataset mỗi lần đổi tab/reload.
-    if(!window.__questionTypeCache || window.__questionTypeCache.source!==parsedQuestionsDS){
-        window.__questionTypeCache={
-            source: parsedQuestionsDS,
-            DS: parsedQuestionsDS.slice(),
-            TF: parsedQuestionsDS.filter(q=>q.arr.length===2),
-            MC: parsedQuestionsDS.filter(q=>q.arr.length>=3)
-        };
-    }
-    const typeCache=window.__questionTypeCache;
-    if(currentTab==="TF") sourceQuestions=typeCache.TF;
-    else if(currentTab==="MC") sourceQuestions=typeCache.MC;
-    else sourceQuestions=typeCache.DS;
-
-    let questions=sourceQuestions;
-    if(shuffleMode){
-        questions=shuffleArray(questions);
-    } else if(customShuffle){
-        let start=Math.max(0,customFrom-1);
-        let end=Math.min(questions.length-1,customTo-1);
-        if(start<=end){
-            const before=questions.slice(0,start);
-            const middle=shuffleArray(questions.slice(start,end+1));
-            const after=questions.slice(end+1);
-            questions=[...before,...middle,...after];
-        }
-    }
-
-    document.getElementById("totalQuestion").innerText=questions.length;
-
-    const savedForTab = answersCache[getSubjectTabKey()] || {};
-    const fragment = document.createDocumentFragment();
-
-    questions.forEach((item,qIndex)=>{
+function __buildQuestionNode(item, qIndex, savedForTab){
         const isTF = item.arr.length === 2;
         const qBlock = document.createElement("div");
         qBlock.className = "q-item " + (isTF ? "tf" : "mc");
@@ -3782,22 +3760,197 @@ function buildQuizHTML(){
         qBody.appendChild(actions);
 
         qBlock.appendChild(qBody);
-        fragment.appendChild(qBlock);
 
         if(progressData[getSubjectTabKey()] && progressData[getSubjectTabKey()][item.id]){
             // Khôi phục trạng thái trực tiếp, không dispatch click event.
             submitBtn.onclick({isTrusted:false});
         }
-    });
+        return qBlock;
+}
 
-    container.appendChild(fragment);
-    cachedQuestionNodes = Array.from(container.children).filter(el => el.classList.contains("q-item"));
-    originalOrder = [...cachedQuestionNodes];
-    correctCount = cachedQuestionNodes.filter(q=>q.classList.contains("answered")&&!q.classList.contains("wrong-question")).length;
+function __lazyBuildUpTo(container, n){
+    const st = container.__lazy;
+    if(!st) return;
+    n = Math.min(n, st.items.length);
+    if(st.built >= n) return;
+    const prev = window.__buildingQuiz;
+    window.__buildingQuiz = true;
+    const filter = (document.querySelector(".chip.on")||{dataset:{}}).dataset.filter || "all";
+    while(st.built < n){
+        const i = st.built;
+        const node = __buildQuestionNode(st.items[i], i, st.saved);
+        if(filter !== "all"){
+            const ans = node.classList.contains("answered"), wr = node.classList.contains("wrong-question");
+            const show = filter==="todo" ? !ans : filter==="done" ? ans : (ans && wr);
+            node.classList.toggle("hidden", !show);
+        }
+        st.all[i] = node;
+        st.orig[i] = node;
+        st.built++;
+    }
+    window.__buildingQuiz = prev;
+    if(st.built >= st.items.length) __lazyFinish(container);
+}
+
+function __lazyFinish(container){
+    const st = container.__lazy;
+    if(!st || st.done) return;
+    st.done = true;
+    if(container === getActiveContainer()){
+        correctCount = st.all.filter(q=>q.classList.contains("answered")&&!q.classList.contains("wrong-question")).length;
+        document.getElementById("correctAnswer").innerText = correctCount;
+        updateTopProgress();
+        if(navBtnsCache.length !== st.all.length) buildNavPanel(); else updateNavColors();
+    }
+}
+
+/* Dựng phần còn lại ở chế độ nền, từng lát nhỏ để không giật */
+function __lazyBackground(container, gen){
+    const st = container.__lazy;
+    if(!st || st.done || container.__lazyGenId !== gen) return;
+    const ric = window.requestIdleCallback || function(cb){ return setTimeout(()=>cb({timeRemaining:()=>6}), 16); };
+    ric(function(dl){
+        if(container.__lazyGenId !== gen || !container.__lazy || st.done) return;
+        const t0 = performance.now();
+        const budget = Math.min(8, Math.max(3, dl.timeRemaining ? dl.timeRemaining() : 6));
+        do { __lazyBuildUpTo(container, st.built + 4); } while(!st.done && performance.now() - t0 < budget);
+        if(!st.done) __lazyBackground(container, gen);
+    }, {timeout: 300});
+}
+
+function __lazyAppend(container, count){
+    const st = container.__lazy;
+    if(!st) return false;
+    const target = Math.min(st.rendered + count, st.items.length);
+    if(target <= st.rendered) return false;
+    __lazyBuildUpTo(container, target);
+    const frag = document.createDocumentFragment();
+    for(let i = st.rendered; i < target; i++) frag.appendChild(st.all[i]);
+    container.appendChild(frag);
+    st.rendered = target;
+    return true;
+}
+
+function __lazyNearBottom(container){
+    const s = container.__sentinel;
+    if(!s || container.classList.contains("hidden")) return false;
+    const r = s.getBoundingClientRect();
+    return r.top < (window.innerHeight || document.documentElement.clientHeight) + LAZY_MARGIN;
+}
+
+function __lazyPump(container){
+    if(container.__pumping) return;
+    container.__pumping = true;
+    requestAnimationFrame(function step(){
+        const st = container.__lazy;
+        if(!st || !__lazyNearBottom(container) || st.rendered >= st.items.length){
+            container.__pumping = false; return;
+        }
+        __lazyAppend(container, LAZY_STEP);
+        requestAnimationFrame(step);
+    });
+}
+
+function __lazySetupSentinel(container){
+    if(!container.__sentinel){
+        const s = document.createElement("div");
+        s.className = "lazy-sentinel";
+        s.setAttribute("aria-hidden","true");
+        container.insertAdjacentElement("afterend", s);
+        container.__sentinel = s;
+    }
+    if(!container.__io && "IntersectionObserver" in window){
+        container.__io = new IntersectionObserver(function(ents){
+            if(ents.some(e=>e.isIntersecting)) __lazyPump(container);
+        }, {rootMargin: "0px 0px " + LAZY_MARGIN + "px 0px"});
+        container.__io.observe(container.__sentinel);
+    }
+}
+// Dự phòng cho trình duyệt cũ / khi lọc làm danh sách ngắn lại
+(function(){
+    let tick = false;
+    const onScroll = function(){
+        if(tick) return; tick = true;
+        requestAnimationFrame(function(){
+            tick = false;
+            const c = getActiveContainer();
+            if(c && c.__lazy && c.__lazy.rendered < c.__lazy.items.length) __lazyPump(c);
+        });
+    };
+    window.addEventListener("scroll", onScroll, {passive:true});
+    document.addEventListener("scroll", onScroll, {passive:true, capture:true});
+    window.addEventListener("resize", onScroll, {passive:true});
+})();
+
+/* Bảo đảm câu thứ idx đã được gắn vào trang (dùng cho bảng điều hướng) */
+function ensureQuestionRendered(idx){
+    const c = getActiveContainer();
+    if(!c || !c.__lazy) return;
+    if(idx + 1 > c.__lazy.rendered) __lazyAppend(c, idx + 1 - c.__lazy.rendered + 4);
+}
+/* Dựng xong toàn bộ ngay (dùng trước khi xáo) */
+function finishLazyBuild(c){
+    c = c || getActiveContainer();
+    if(c && c.__lazy && !c.__lazy.done) __lazyBuildUpTo(c, c.__lazy.items.length);
+}
+
+function buildQuizHTML(){
+    const container=getActiveContainer();
+    correctCount=0;
+    document.getElementById("correctAnswer").innerText="0";
+
+    let sourceQuestions;
+    // Cache phân loại để không filter lại toàn bộ dataset mỗi lần đổi tab/reload.
+    if(!window.__questionTypeCache || window.__questionTypeCache.source!==parsedQuestionsDS){
+        window.__questionTypeCache={
+            source: parsedQuestionsDS,
+            DS: parsedQuestionsDS.slice(),
+            TF: parsedQuestionsDS.filter(q=>q.arr.length===2),
+            MC: parsedQuestionsDS.filter(q=>q.arr.length>=3)
+        };
+    }
+    const typeCache=window.__questionTypeCache;
+    if(currentTab==="TF") sourceQuestions=typeCache.TF;
+    else if(currentTab==="MC") sourceQuestions=typeCache.MC;
+    else sourceQuestions=typeCache.DS;
+
+    let questions=sourceQuestions;
+    if(shuffleMode){
+        questions=shuffleArray(questions);
+    } else if(customShuffle){
+        let start=Math.max(0,customFrom-1);
+        let end=Math.min(questions.length-1,customTo-1);
+        if(start<=end){
+            const before=questions.slice(0,start);
+            const middle=shuffleArray(questions.slice(start,end+1));
+            const after=questions.slice(end+1);
+            questions=[...before,...middle,...after];
+        }
+    }
+
+    document.getElementById("totalQuestion").innerText=questions.length;
+
+    const savedForTab = answersCache[getSubjectTabKey()] || {};
+    const gen = ++window.__lazyGen;
+    container.__lazyGenId = gen;
+    const all = [], orig = [];
+    container.__lazy = {items: questions, saved: savedForTab, built: 0, rendered: 0, all: all, orig: orig, done: false};
+    container.replaceChildren();
+    cachedQuestionNodes = all;
+    originalOrder = orig;
+
+    __lazySetupSentinel(container);
+    __lazyAppend(container, LAZY_FIRST);
+    correctCount = all.filter(q=>q.classList.contains("answered")&&!q.classList.contains("wrong-question")).length;
     document.getElementById("correctAnswer").innerText = correctCount;
-    window.__buildingQuiz = false;
     updateTopProgress();
     updateNavColors();
+    if(container.__lazy.done) __lazyFinish(container);
+    else {
+        // Dựng nền sau khi trang đã vẽ xong
+        setTimeout(()=>__lazyBackground(container, gen), 250);
+    }
+    __lazyPump(container);
 }
 
 function confirmReload(){
@@ -3856,6 +4009,7 @@ function toggleShuffle(btn){
 }
 
 function openShuffleModal(){
+    finishLazyBuild();
     if(!cachedQuestionNodes.length){
         alert("Chưa có câu hỏi để xáo!");
         return;
@@ -3890,6 +4044,7 @@ function shuffleCustom(){
 
 function reorderQuestionsInPlace(){
     const container = getActiveContainer();
+    finishLazyBuild(container);
     if(!cachedQuestionNodes.length) return;
 
     let newOrder;
@@ -3907,13 +4062,16 @@ function reorderQuestionsInPlace(){
         newOrder = [...originalOrder];
     }
 
+    const st = container.__lazy;
+    const shown = st ? Math.min(Math.max(st.rendered, LAZY_FIRST), newOrder.length) : newOrder.length;
     const frag = document.createDocumentFragment();
-    for(let i = 0; i < newOrder.length; i++){
+    for(let i = 0; i < shown; i++){
         frag.appendChild(newOrder[i]);
     }
     container.replaceChildren(frag);
 
     cachedQuestionNodes = newOrder;
+    if(st){ st.all = newOrder; st.rendered = shown; }
 
     for(let i = 0; i < cachedQuestionNodes.length; i++){
         const numEl = cachedQuestionNodes[i].querySelector(".q-idx");
@@ -3921,6 +4079,7 @@ function reorderQuestionsInPlace(){
     }
 
     buildNavPanel();
+    if(st) __lazyPump(container);
 }
 
 function toggleBookmark(id, btn){
@@ -3960,17 +4119,22 @@ function buildNavPanel(){
     grid.innerHTML = "";
     navBtnsCache = [];
     const frag = document.createDocumentFragment();
-    cachedQuestionNodes.forEach((q, i)=>{
+    const __lc = getActiveContainer();
+    const __n = (__lc && __lc.__lazy) ? __lc.__lazy.items.length : cachedQuestionNodes.length;
+    for(let i = 0; i < __n; i++){
         const btn = document.createElement("button");
         btn.className = "nb";
         btn.innerText = i + 1;
         btn.onclick = function(){
+            ensureQuestionRendered(i);
+            const q = cachedQuestionNodes[i];
+            if(!q) return;
             q.scrollIntoView({behavior:"smooth",block:"center"});
             closeAllPopovers();
         };
         frag.appendChild(btn);
         navBtnsCache.push(btn);
-    });
+    }
     grid.appendChild(frag);
     updateNavColors();
 }
@@ -3991,8 +4155,16 @@ function updateNavColors(){
 }
 
 function updateTopProgress(){
-    const total = cachedQuestionNodes.length || 1;
-    const done = cachedQuestionNodes.filter(q => q.classList.contains("answered")).length;
+    const __c = getActiveContainer();
+    let total, done;
+    if(__c && __c.__lazy && !__c.__lazy.done){
+        const prog = progressData[getSubjectTabKey()] || {};
+        total = __c.__lazy.items.length || 1;
+        done = __c.__lazy.items.filter(it => prog[it.id]).length;
+    } else {
+        total = cachedQuestionNodes.length || 1;
+        done = cachedQuestionNodes.filter(q => q.classList.contains("answered")).length;
+    }
     document.getElementById("topProgress").style.width = (done / total * 100) + "%";
 }
 
@@ -4707,7 +4879,7 @@ if(savedTheme){
 
 <style>
 html::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background-image:linear-gradient(rgba(12,7,36,.24),rgba(12,7,36,.32)),var(--quiz-wallpaper);background-position:center;background-size:cover;background-repeat:no-repeat;transform:translateZ(0)}
-html{background:#100a2d!important;min-height:100%;background-attachment:fixed!important}
+html{background:#100a2d!important;min-height:100%}
 body{background:transparent!important;min-height:100vh}
 #gateRoot{background:rgba(12,7,36,.28)!important;backdrop-filter:blur(1.5px)}
 #gateRoot::before{background:radial-gradient(ellipse 55% 45% at 15% 15%,rgba(150,90,255,.16),transparent 65%),radial-gradient(ellipse 50% 45% at 90% 90%,rgba(255,90,220,.14),transparent 65%)!important}
