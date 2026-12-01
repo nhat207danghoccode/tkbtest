@@ -2064,7 +2064,7 @@
 @keyframes streakRoll{from{transform:translateY(0)}to{transform:translateY(-24px)}}
 
 /* Performance: giảm layout/paint khi có nhiều câu hỏi; không đổi giao diện. */
-.q-item{content-visibility:auto;contain-intrinsic-size:auto 200px;}
+@media (hover:hover) and (pointer:fine){.q-item{content-visibility:auto;contain-intrinsic-size:auto 200px;}}
 .lazy-sentinel{height:1px;width:100%;pointer-events:none}
 .q-item:hover{box-shadow:var(--shadow-sm)}
 </style>
@@ -3145,7 +3145,7 @@ function switchTab(type, skipPartialPrompt){
     resetChips();
 
     if(type==="TKB"){
-        window.scrollTo({top:0,behavior:"smooth"});
+        __tnScrollTop();
         return;
     }
     if(type==="NOTE"){
@@ -3514,6 +3514,29 @@ function showCorrectStreak(count){
 }
 
 /* ===== Lazy render: chỉ dựng & gắn câu hỏi khi kéo tới ===== */
+/* Điện thoại: cuộn mượt (smooth) qua danh sách dài rất giật -> nhảy thẳng */
+var __tnTouch = !!(window.matchMedia && matchMedia('(hover:none) and (pointer:coarse)').matches);
+/* Mượt nhưng nhẹ: nếu còn xa thì nhảy tới gần đích trước, chỉ cuộn mượt ~1 màn hình cuối */
+function __tnScrollTop(){
+    var vh = window.innerHeight || 700;
+    if(__tnTouch && window.scrollY > vh*1.2){
+        window.scrollTo({top: vh*1.2, behavior:"auto"});
+        requestAnimationFrame(function(){ window.scrollTo({top:0,behavior:"smooth"}); });
+    } else window.scrollTo({top:0,behavior:"smooth"});
+}
+function __tnScrollToEl(el){
+    var vh = window.innerHeight || 700;
+    if(__tnTouch){
+        var r = el.getBoundingClientRect();
+        var mid = r.top + r.height/2 - vh/2;           /* quãng cần cuộn để đưa câu vào giữa */
+        if(Math.abs(mid) > vh*1.2){
+            window.scrollBy({top: mid - Math.sign(mid)*vh*1.0, behavior:"auto"});
+            requestAnimationFrame(function(){ el.scrollIntoView({behavior:"smooth",block:"center"}); });
+            return;
+        }
+    }
+    el.scrollIntoView({behavior:"smooth",block:"center"});
+}
 var LAZY_FIRST = 15;      // số câu hiện ngay
 var LAZY_STEP = 12;       // số câu gắn thêm mỗi lần kéo tới
 var LAZY_MARGIN = 1400;   // px: bắt đầu tải trước khi chạm đáy
@@ -3997,7 +4020,7 @@ function reloadQuiz(){
         buildQuizHTML();
         buildNavPanel();
         showActiveContainer();
-        window.scrollTo({top:0,behavior:"smooth"});
+        __tnScrollTop();
     });
 }
 
@@ -4129,7 +4152,7 @@ function buildNavPanel(){
             ensureQuestionRendered(i);
             const q = cachedQuestionNodes[i];
             if(!q) return;
-            q.scrollIntoView({behavior:"smooth",block:"center"});
+            __tnScrollToEl(q);
             closeAllPopovers();
         };
         frag.appendChild(btn);
@@ -4418,7 +4441,7 @@ window.addEventListener("scroll", ()=>{
         if(show!==_bttShown){ _bttShown=show; backBtn.style.display = show ? "flex" : "none"; }
     });
 },{passive:true});
-backBtn.onclick = ()=>{ window.scrollTo({top:0,behavior:"smooth"}); };
+backBtn.onclick = ()=>{ __tnScrollTop(); };
 
 document.getElementById("editAnswerModal").addEventListener("click", (e)=>{
     if(e.target.id === "editAnswerModal") closeEditModal();
