@@ -974,6 +974,14 @@ html body.v-study .bnav{left:50%;right:auto;bottom:calc(10px + env(safe-area-ins
 html body.v-study .bnav button{flex:none;width:44px;max-width:none;height:38px;padding:0;gap:0;font-size:0}
 html body.v-study .bnav button .ic,html body.v-study .bnav button.on .ic{width:40px;height:34px}
 html body.v-study .bnav button svg,html body.v-study .bnav button.on svg{width:19px;height:19px}
+/* Ôn tập: thu thanh tab thành thanh nhỏ ở góc trái, ấn mới hiện */
+.nav-handle{display:none}
+html body.v-study .nav-handle{display:flex;position:fixed;left:0;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:71;width:30px;height:44px;padding:0;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.8);border-left:0;border-radius:0 13px 13px 0;background:rgba(20,24,40,.82);color:#fff;box-shadow:0 4px 16px rgba(20,24,40,.3);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.nav-handle::before{content:"";position:absolute;inset:-12px -18px -12px 0}
+.nav-handle::after{content:"";width:7px;height:7px;margin-left:-3px;border-top:2px solid #fff;border-right:2px solid #fff;transform:rotate(45deg)}
+html body.v-study .bnav{left:8px;transform:translateX(calc(-100% - 16px));visibility:hidden;transition:transform .22s,visibility .22s}
+html body.v-study .bnav.open{transform:none;visibility:visible}
+html body.v-study .bnav.open~.nav-handle{display:none}
 </style>
 </head>
 <body>
@@ -1025,6 +1033,7 @@ html body.v-study .bnav button svg,html body.v-study .bnav button.on svg{width:1
   <button data-go="map"><span class="ic"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V8l9-5 9 5v13"/><path d="M2 21h20"/><path d="M12 9v6M9 12h6"/></svg></span>Sơ đồ BV</button>
   <button data-go="util"><span class="ic"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>Tiện ích</button>
 </nav>
+<button class="nav-handle" id="navHandle" type="button" aria-label="Hiện thanh tab"></button>
 <iframe class="study-frame" id="studyFrame" title="Ôn tập" allow="fullscreen"></iframe>
 <iframe class="map-frame" id="mapFrame" title="Sơ đồ bệnh viện" allow="fullscreen"></iframe>
 <iframe class="util-frame" id="utilFrame" title="Tiện ích · Nghe nhạc" allow="autoplay; fullscreen"></iframe>
@@ -1761,7 +1770,13 @@ if(document.readyState==='complete')setTimeout(kick,800);else addEventListener('
 const nav=document.getElementById('bnav');let nt=null;
 nav.addEventListener('mouseleave',()=>nav.classList.remove('force'));
 
-document.querySelectorAll('#bnav button').forEach(b=>b.onclick=()=>go(b.dataset.go));
+const closeNav=()=>{clearTimeout(nt);nav.classList.remove('open')};
+const autoClose=()=>{clearTimeout(nt);nt=setTimeout(closeNav,4000)};
+document.getElementById('navHandle').onclick=()=>{nav.classList.add('open');autoClose()};
+nav.addEventListener('pointerdown',autoClose);
+document.addEventListener('pointerdown',e=>{if(!nav.contains(e.target)&&e.target.id!=='navHandle')closeNav()});
+addEventListener('blur',closeNav);
+document.querySelectorAll('#bnav button').forEach(b=>b.onclick=()=>{if(view==='study'&&b.dataset.go==='study')closeNav();else go(b.dataset.go)});
 setInterval(()=>{if(view==='study'&&!document.hidden)commit(false)},15000);
 document.addEventListener('visibilitychange',()=>{if(view!=='study')return;if(document.hidden)commit(true);else startSession()});
 addEventListener('pagehide',()=>{if(view==='study')commit(true)});
