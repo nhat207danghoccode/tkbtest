@@ -970,9 +970,10 @@ html body .dg-save{background:var(--ink)!important;box-shadow:none!important}
 
 /* --- Ôn tập: thanh tab thu nhỏ, bay lơ lửng, KHÔNG đẩy trang lên --- */
 html body.v-study .study-frame{height:var(--app-h,100dvh)}
-/* Ẩn hoàn toàn thanh điều hướng khi đang ở tab Ôn tập */
-html body.v-study .bnav{display:none!important}
-html body.v-study .study-frame{height:var(--app-h,100dvh)}
+html body.v-study .bnav{left:50%;right:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:auto;height:46px;padding:4px 6px;gap:2px;border:1px solid var(--line);border-radius:99px;background:rgba(255,255,255,.88);box-shadow:0 6px 22px rgba(20,24,40,.18);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);z-index:70}
+html body.v-study .bnav button{flex:none;width:44px;max-width:none;height:38px;padding:0;gap:0;font-size:0}
+html body.v-study .bnav button .ic,html body.v-study .bnav button.on .ic{width:40px;height:34px}
+html body.v-study .bnav button svg,html body.v-study .bnav button.on svg{width:19px;height:19px}
 </style>
 </head>
 <body>
