@@ -5011,9 +5011,33 @@ html.bg-white body{background:#fff!important;color:#202338!important}
 #classroom3DShell{display:none;position:fixed;inset:0;z-index:2147483000;background:#080b16}
 #classroom3DShell.on{display:block}
 #classroom3DFrame{width:100%;height:100%;border:0;display:block;background:#080b16}
-#classroom3DClose{position:absolute;right:16px;top:14px;z-index:2;width:42px;height:42px;border:1px solid #ffffff55;border-radius:50%;background:#111827dd;color:#fff;font-size:25px;cursor:pointer}
+#classroom3DClose{
+  position:absolute;left:16px;right:auto;top:14px;z-index:3;
+  min-width:112px;height:42px;padding:0 15px;
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  border:1px solid rgba(255,255,255,.22);border-radius:14px;
+  background:linear-gradient(135deg,rgba(30,41,59,.94),rgba(15,23,42,.88));
+  color:#fff;font:700 13px 'Be Vietnam Pro',sans-serif;
+  cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.12);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  transition:transform .18s ease,background .18s ease,border-color .18s ease,box-shadow .18s ease
+}
+#classroom3DClose:hover{
+  transform:translateY(-2px);background:linear-gradient(135deg,#2563eb,#0ea5e9);
+  border-color:rgba(255,255,255,.45);box-shadow:0 12px 28px rgba(14,165,233,.28)
+}
+#classroom3DClose:active{transform:scale(.97)}
+#classroom3DClose .back-x{
+  width:23px;height:23px;display:grid;place-items:center;border-radius:8px;
+  background:rgba(255,255,255,.14);font-size:16px;line-height:1
+}
+@media(max-width:480px){
+  #classroom3DClose{left:10px;top:10px;min-width:104px;height:40px;padding:0 12px}
+}
 </style>
-<div id="classroom3DShell" aria-hidden="true"><button id="classroom3DClose" type="button" onclick="closeClassroom3D()">×</button><iframe id="classroom3DFrame" title="Nexus" allow="autoplay; fullscreen; gamepad; gyroscope; accelerometer"></iframe></div>
+<div id="classroom3DShell" aria-hidden="true"><button id="classroom3DClose" type="button" onclick="closeClassroom3D()" aria-label="Quay lại">
+  <span class="back-x" aria-hidden="true">×</span><span>Quay lại</span>
+</button><iframe id="classroom3DFrame" title="Nexus" allow="autoplay; fullscreen; gamepad; gyroscope; accelerometer"></iframe></div>
 <script>
 async function fetchClassroomHtml(){
  // Ưu tiên GitHub Pages / raw GitHub (1.html không nằm cùng thư mục), local để dự phòng
