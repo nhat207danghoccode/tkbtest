@@ -823,13 +823,26 @@ $('duNext').onclick=()=>{if(duIdx<duWeeks.length-1){duIdx++;dutyRender(false)}};
 
 // ----- chỉnh lịch lâm sàng theo số tuần -----
 const lcForm=$('lcEdit');
-const lcRow=it=>`<div class="lc-row" data-c="${it.c}"><input class="in" data-f="k" value="${esc(it.k)}" placeholder="Tên khoa" aria-label="Tên khoa"><input class="in" data-f="w" value="${esc(it.w)}" placeholder="Tuần, vd 24–25, 28" aria-label="Tuần"><input class="in" data-f="n" value="${esc(it.n||'')}" placeholder="Ghi chú (TH…)" aria-label="Ghi chú"><button type="button" data-a="rm">Xóa đợt</button><small></small></div>`;
+const lcRow=it=>`<div class="lc-row" data-c="${it.c}" data-w0="${esc(it.w)}"><input class="in" data-f="k" value="${esc(it.k)}" placeholder="Tên khoa" aria-label="Tên khoa"><input class="in" data-f="w" value="${esc(it.w)}" placeholder="Tuần, vd 24–25, 28" aria-label="Tuần"><input class="in" data-f="n" value="${esc(it.n||'')}" placeholder="Ghi chú (TH…)" aria-label="Ghi chú"><button type="button" data-a="rm">Xóa đợt</button><small></small></div>`;
+// Hai tổ chung mốc tuần: tổ kia giữ tên khoa, chỉ nhận số tuần mới
+function syncWeeks(mine,theirs,list){
+ const first=w=>parseWeeks(w)[0][0],key=w=>JSON.stringify(parseWeeks(w));
+ const out=theirs.map(it=>({k:it.k,w:it.w,n:it.n||'',c:it.c}));
+ if(list.length===mine.length&&list.length===out.length){
+  const ws=list.map(x=>x.w).sort((a,b)=>first(a)-first(b));
+  out.forEach((it,i)=>it.w=ws[i]);
+ }else{ // vừa thêm/xóa đợt: chỉ đổi những đợt trùng tuần cũ
+  const map={};list.forEach(x=>{if(x.w0)map[key(x.w0)]=x.w});
+  out.forEach(it=>{const w=map[key(it.w)];if(w)it.w=w});
+ }
+ list.forEach(x=>delete x.w0);
+ return out}
 function lcPreview(){
  const an=$('lcAnchor').value||ANCHOR;
  lcForm.querySelectorAll('.lc-row').forEach(row=>{const w=parseWeeks(row.querySelector('[data-f=w]').value);
   row.querySelector('small').textContent=w?weekDates(w,an).map(lcRange).join(' ; '):'Nhập số tuần, ví dụ 22–23 hoặc 24–25, 28–29'})}
 function lcOpen(){
- lcForm.innerHTML=`<p class="muted">Đang chỉnh Tổ ${LCT}. Nhập số tuần, ngày tự tính.</p><label>Tuần ${ANCHOR_WEEK} bắt đầu từ <input type="date" id="lcAnchor" value="${CFG.anchor||ANCHOR}"></label><div id="lcRows">${LC[LCT].map(lcRow).join('')}</div><div class="du-act"><button type="button" data-a="add">Thêm đợt</button><button type="button" data-a="save">Lưu lịch</button><button type="button" data-a="def">Về lịch gốc</button></div>`;
+ lcForm.innerHTML=`<p class="muted">Đang chỉnh Tổ ${LCT}. Nhập số tuần, ngày tự tính. Số tuần áp dụng cho cả 2 tổ, tên khoa giữ riêng.</p><label>Tuần ${ANCHOR_WEEK} bắt đầu từ <input type="date" id="lcAnchor" value="${CFG.anchor||ANCHOR}"></label><div id="lcRows">${LC[LCT].map(lcRow).join('')}</div><div class="du-act"><button type="button" data-a="add">Thêm đợt</button><button type="button" data-a="save">Lưu lịch</button><button type="button" data-a="def">Về lịch gốc</button></div>`;
  lcPreview()}
 function lcSetEdit(v){lcEditing=v;lcForm.hidden=!v;$('lcEditBtn').textContent=v?'Đóng':'Chỉnh lịch';if(v)lcOpen()}
 $('lcEditBtn').onclick=()=>lcSetEdit(!lcEditing);
@@ -837,12 +850,13 @@ lcForm.addEventListener('input',lcPreview);
 lcForm.addEventListener('click',async e=>{const x=e.target.closest('[data-a]');if(!x)return;const a=x.dataset.a;
  if(a==='add'){$('lcRows').insertAdjacentHTML('beforeend',lcRow({k:'',w:'',n:'',c:'#4F6BED'}));lcPreview()}
  else if(a==='rm'){if(lcForm.querySelectorAll('.lc-row').length>1)x.closest('.lc-row').remove();else toast('Cần giữ ít nhất một đợt')}
- else if(a==='def'){if(await save({['clin/'+LCT]:null,anchor:null},'Đã về lịch gốc'))lcSetEdit(false)}
+ else if(a==='def'){if(await save({'clin/1D':null,'clin/2D':null,anchor:null},'Đã đưa cả 2 tổ về lịch gốc'))lcSetEdit(false)}
  else{const list=[];for(const row of lcForm.querySelectorAll('.lc-row')){const f=n=>row.querySelector(`[data-f=${n}]`).value.trim();
    if(!f('k')||!parseWeeks(f('w'))){toast('Mỗi đợt cần tên khoa và số tuần đúng');return}
-   list.push({k:f('k'),w:f('w'),n:f('n'),c:row.dataset.c})}
+   list.push({k:f('k'),w:f('w'),n:f('n'),c:row.dataset.c,w0:row.dataset.w0})}
   const an=$('lcAnchor').value;
-  if(await save({['clin/'+LCT]:list,anchor:an?ymd(duMon(lcT(an))):null},'Đã lưu lịch lâm sàng'))lcSetEdit(false)}});
+  const other=LCT==='1D'?'2D':'1D',synced=syncWeeks(LC[LCT],LC[other],list);
+  if(await save({['clin/'+LCT]:list,['clin/'+other]:synced,anchor:an?ymd(duMon(lcT(an))):null},'Đã lưu, tuần đồng bộ cho cả 2 tổ'))lcSetEdit(false)}});
 $('lcTeam').addEventListener('click',()=>{if(lcEditing)lcOpen()});
 
 function admUI(){const a=isAdm();document.querySelectorAll('.adm-only').forEach(x=>x.hidden=!a);if(!a){duEdit=false;lcSetEdit(false)}}
