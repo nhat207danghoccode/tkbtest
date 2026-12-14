@@ -236,6 +236,16 @@ html[data-theme=pastel] .ctrl:hover,html[data-theme=pastel] .ctrl.active{color:v
 html[data-theme=pastel] .top time{display:inline-block;padding:4px 16px;border:2px solid var(--ink);border-radius:16px;background:#FFD966;box-shadow:3px 3px 0 var(--ink);transform:rotate(-1.5deg)}
 </style>
 <script>try{if(JSON.parse(localStorage.getItem("nt_theme"))==="pastel")document.documentElement.dataset.theme="pastel"}catch(e){}</script>
+<style>
+.du-act,#duTools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+#duTools{margin:0 0 10px}#duTools[hidden],#lcEdit[hidden],.adm-only[hidden]{display:none}
+.du-act button,.du-act select,#duTools button,#duTools input,.lc-row button,#lcEdit input{font:inherit;font-size:13px;min-height:34px;border-radius:10px;border:1px solid rgba(124,92,255,.35);background:rgba(124,92,255,.08);color:inherit;padding:5px 10px;max-width:100%}
+.du-act button,#duTools button,.lc-row button{cursor:pointer;font-weight:600}
+#duTools label,#lcEdit label{font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#lcEdit{margin:12px 0}
+.lc-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;padding:10px;border-radius:14px;border:1px solid rgba(124,92,255,.25)}
+.lc-row .in{min-width:0;width:100%;box-sizing:border-box}.lc-row small{grid-column:1/-1;opacity:.75}
+</style>
 </head>
 <body>
 <div class="app">
@@ -251,17 +261,19 @@ html[data-theme=pastel] .top time{display:inline-block;padding:4px 16px;border:2
    </section>
 
    <section class="card" id="lcCard">
-    <div class="hd"><h2>Lịch lâm sàng</h2></div>
+    <div class="hd"><h2>Lịch lâm sàng</h2><button class="pill adm-only" id="lcEditBtn" hidden>Chỉnh lịch</button></div>
     <div id="lcTeam"><button class="chp" data-t="1D">Tổ 1D</button><button class="chp" data-t="2D">Tổ 2D</button></div>
     <div id="lcHero"></div>
     <div id="lcList"></div>
+    <div id="lcEdit" hidden></div>
     <div class="muted" id="lcNote">Cao đẳng Điều dưỡng · Học kỳ 2 · 2026–2027</div>
    </section>
 
    <section class="card" id="dutyCard">
-    <div class="hd"><h2>Lịch trực</h2><span class="pill" id="duTeam"></span></div>
+    <div class="hd"><h2>Lịch trực</h2><span class="pill" id="duTeam"></span><button class="pill adm-only" id="duEditBtn" hidden>Chỉnh lịch</button></div>
     <div id="duHero"></div>
     <div class="du-nav"><button id="duPrev" aria-label="Tuần trước">‹</button><div id="duWk"></div><button id="duNext" aria-label="Tuần sau">›</button></div>
+    <div id="duTools" hidden></div>
     <div id="duList"></div>
     <div class="muted" id="duNote"></div>
    </section>
@@ -702,44 +714,143 @@ const DUTY_COL='#7C5CFF';
 const duMon=t=>{const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()};
 const duAdd=(t,n)=>{const d=new Date(t);d.setDate(d.getDate()+n);return d.getTime()};
 const duFmt=t=>{const d=new Date(t);return pad(d.getDate())+'/'+pad(d.getMonth()+1)};
+const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+
+// ---------- Phần ADM chỉnh (lưu trên Firebase, chung dự án với 1.html) ----------
+const FB='https://anime-f57e6-default-rtdb.asia-southeast1.firebasedatabase.app/rooms/nhom1/nexusStats/lich';
+const ANCHOR='2026-12-21',ANCHOR_WEEK=20; // tuần 20 bắt đầu thứ Hai 21/12/2026
+const LC_DEF=JSON.parse(JSON.stringify(LC));
+let CFG=ls('nt_lich',{})||{},duEdit=false,lcEditing=false;
+const isAdm=()=>{const x=ls('lumi_session',null);return !!(x&&!x.guest&&(x.admin===true||x.key==='admin'))};
+// "24–25, 28" -> [[24,25],[28,28]]; sai định dạng -> null
+function parseWeeks(str){
+ const out=[];
+ for(const part of String(str).split(',')){
+  const m=part.trim().match(/^(\d{1,2})(?:\s*[-–—]\s*(\d{1,2}))?$/);if(!m)return null;
+  const x=+m[1],y=m[2]?+m[2]:x;if(x<1||y>60||y<x)return null;out.push([x,y])}
+ return out.sort((p,q)=>p[0]-q[0])}
+function weekDates(w,anchor){
+ const a=duMon(lcT(anchor||ANCHOR));
+ return w.map(([x,y])=>[ymd(duAdd(a,(x-ANCHOR_WEEK)*7)),ymd(duAdd(a,(y-ANCHOR_WEEK)*7+6))])}
+function buildLC(){
+ Object.keys(LC_DEF).forEach(t=>{
+  const src=CFG.clin&&CFG.clin[t]?Object.values(CFG.clin[t]):LC_DEF[t];
+  const list=src.map(it=>{const w=parseWeeks(it.w);return w&&{w:String(it.w),k:String(it.k||''),n:it.n?String(it.n):'',c:/^#[0-9a-f]{6}$/i.test(it.c)?it.c:'#4F6BED',r:weekDates(w,CFG.anchor),_o:w[0][0]}}).filter(Boolean).sort((x,y)=>x._o-y._o);
+  LC[t]=list.length?list:LC_DEF[t]})}
+
+// Lượt trực chạy nối tiếp; "nghỉ" không tốn lượt nên mọi người lùi xuống, "xóa" thì mất lượt đó
 function dutyWeeks(team){
  const rs=[];LC[team].forEach((it,k)=>it.r.forEach(x=>rs.push([lcT(x[0]),lcT(x[1]),k])));
- const first=duMon(Math.min(...rs.map(x=>x[0]))),last=Math.max(...rs.map(x=>x[1])),out=[],cnt={};let c=0;
- for(let m=first;m<=last;m=duAdd(m,7)){const r=rs.find(x=>duAdd(m,6)>=x[0]&&m<=x[1]),on=!!r;
-  const it=on?LC[team][r[2]]:null,wk=on?(cnt[r[2]]=(cnt[r[2]]||0)+1):0;
-  out.push({mon:m,on,n:on?++c:0,base:(c-(on?1:0))*9,dept:it?it.k:'',wk,wt:it?it.w:''})}
+ const ovW=(CFG.weeks&&CFG.weeks[team])||{},ovS=(CFG.slots&&CFG.slots[team])||{};
+ const extra=Object.keys(ovW).filter(k=>ovW[k]===true).concat(Object.keys(ovS).map(k=>k.split('_')[0])).map(k=>duMon(lcT(k)));
+ const first=Math.min(duMon(Math.min(...rs.map(x=>x[0]))),...extra),last=Math.max(...rs.map(x=>x[1]),...extra),out=[],cnt={};let ptr=0;
+ const grp=i=>((DUTY_START[team]-1+i)%7)+1;
+ for(let m=first;m<=last;m=duAdd(m,7)){
+  const r=rs.find(x=>duAdd(m,6)>=x[0]&&m<=x[1]),mk=ymd(m),on=mk in ovW?!!ovW[mk]:!!r;
+  const it=r?LC[team][r[2]]:null,wk=on&&r?(cnt[r[2]]=(cnt[r[2]]||0)+1):0;
+  const slots=DUTY_SLOTS.map((lb,s)=>{
+   const d=duAdd(m,Math.min(s,6)),key=ymd(d)+'_'+s,e=ovS[key]||{};let g=0,st='';
+   if(on){if(e.m==='off')st='off';else{g=grp(ptr++);if(e.m==='del'){g=0;st='del'}else if(e.m==='set'){g=+e.g;st='set'}}}
+   else if(e.m==='set'){g=+e.g;st='set'}
+   return{s,d,key,g,st,add:+e.add||0,e}});
+  out.push({mon:m,mk,on,slots,changed:mk in ovW,dept:it?it.k:'',wk})}
  return out}
-const duG=(team,w,s)=>((DUTY_START[team]-1+w.base+s)%7)+1;
-let duWeeks=[],duIdx=0;
+let duWeeks=[],duIdx=0,duDays=new Date().toDateString();
+const gName=g=>esc(DUTY_GROUPS[g]||'');
+const slotGroups=x=>[x.g,x.add].filter(Boolean);
 function dutyRender(reset){
-  const has=DUTY_TEAMS.includes(LCT);$('dutyCard').hidden=!has;
-  {const a=document.querySelector('#qn a[href="#dutyCard"]');if(a)a.hidden=!has}
-  if(!has)return;
- const team=LCT,T=Date.now();duWeeks=dutyWeeks(team);
+ const has=DUTY_TEAMS.includes(LCT);$('dutyCard').hidden=!has;
+ {const a=document.querySelector('#qn a[href="#dutyCard"]');if(a)a.hidden=!has}
+ if(!has)return;
+ const team=LCT,seen=duWeeks[duIdx]&&duWeeks[duIdx].mon;duWeeks=dutyWeeks(team);
  const today=new Date();today.setHours(0,0,0,0);const tm=today.getTime(),tMon=duMon(tm);
- if(reset||duIdx<0||duIdx>=duWeeks.length||reset===undefined){
-  let i=duWeeks.findIndex(w=>w.mon===tMon&&w.on);
-  if(i<0)i=duWeeks.findIndex(w=>w.on&&w.mon>tMon);
-  if(i<0)i=duWeeks.length-1;duIdx=i}
+ let i=reset===false&&seen?duWeeks.findIndex(w=>w.mon===seen):-1;
+ if(i<0)i=duWeeks.findIndex(w=>w.mon===tMon&&w.on);
+ if(i<0)i=duWeeks.findIndex(w=>w.on&&w.mon>tMon);
+ duIdx=i<0?duWeeks.length-1:i;
  $('duTeam').textContent='Tổ '+team;
- // hero: hôm nay
- const cw=duWeeks.find(w=>w.mon===tMon&&w.on),hero=$('duHero');
- if(cw){const dow=(today.getDay()+6)%7,sl=dow<6?[dow]:[6,7,8];
-  const lines=sl.map(s=>`<span class="du-ln">${sl.length>1?DUTY_SLOTS[s]+': ':''}<b>Nhóm ${duG(team,cw,s)}</b> · ${esc(DUTY_GROUPS[duG(team,cw,s)])}</span>`).join('');
-  const g=duG(team,cw,sl[0]);
-  hero.innerHTML=`<div class="lc-hero" style="--a:${DUTY_COL};margin-bottom:14px"><div class="lc-top"><div class="lc-txt"><div class="lc-tag"><i></i>Hôm nay trực</div>${sl.length===1?`<div class="lc-dept">${esc(DUTY_GROUPS[g])}</div><div class="lc-sub">${DUTY_SLOTS[sl[0]]} ${duFmt(tm)}</div>`:`<div class="lc-sub" style="margin-top:8px;font-size:14px;color:var(--ink)">${lines}</div>`}</div><div class="lc-num"><b>${sl.length===1?g:'CN'}</b><span>${sl.length===1?'nhóm':duFmt(tm)}</span></div></div></div>`}
- else{const nx=duWeeks.find(w=>w.on&&w.mon>tMon);
-  hero.innerHTML=`<div class="lc-hero" style="--a:${DUTY_COL};margin-bottom:14px"><div class="lc-tag"><i></i>Hôm nay không trực</div><div class="lc-sub" style="margin-top:6px">${nx?`Tuần trực tới bắt đầu ${duFmt(nx.mon)}/${new Date(nx.mon).getFullYear()} · T2 là nhóm ${duG(team,nx,0)} (${esc(DUTY_GROUPS[duG(team,nx,0)])})`:'Đã hết lịch trực của học kỳ.'}</div></div>`}
+ // hôm nay
+ const cw=duWeeks.find(w=>w.mon===tMon),ts=cw?cw.slots.filter(x=>x.d===tm):[],live=ts.filter(x=>slotGroups(x).length),hero=$('duHero');
+ const nextUp=()=>{for(const w of duWeeks)for(const x of w.slots)if(x.d>tm&&slotGroups(x).length)return x;return null};
+ if(live.length){
+  const lines=live.map(x=>slotGroups(x).map(g=>`<span class="du-ln">${ts.length>1?DUTY_SLOTS[x.s]+': ':''}<b>Nhóm ${g}</b> · ${gName(g)}</span>`).join('')).join('');
+  const one=live.length===1&&slotGroups(live[0]).length===1,g=slotGroups(live[0])[0];
+  hero.innerHTML=`<div class="lc-hero" style="--a:${DUTY_COL};margin-bottom:14px"><div class="lc-top"><div class="lc-txt"><div class="lc-tag"><i></i>Hôm nay trực</div>${one?`<div class="lc-dept">${gName(g)}</div><div class="lc-sub">${DUTY_SLOTS[live[0].s]} ${duFmt(tm)}</div>`:`<div class="lc-sub" style="margin-top:8px;font-size:14px;color:var(--ink)">${lines}</div>`}</div><div class="lc-num"><b>${one?g:ts.length>1?'CN':live.length}</b><span>${one?'nhóm':duFmt(tm)}</span></div></div></div>`}
+ else{const nx=nextUp();
+  hero.innerHTML=`<div class="lc-hero" style="--a:${DUTY_COL};margin-bottom:14px"><div class="lc-tag"><i></i>Hôm nay không trực</div><div class="lc-sub" style="margin-top:6px">${nx?`Lượt tới: ${duFmt(nx.d)}/${new Date(nx.d).getFullYear()} · ${slotGroups(nx).map(g=>'nhóm '+g+' ('+gName(g)+')').join(', ')}`:'Đã hết lịch trực của học kỳ.'}</div></div>`}
  // tuần đang xem
- const w=duWeeks[duIdx];
+ const w=duWeeks[duIdx],edit=duEdit&&isAdm();
  $('duPrev').disabled=duIdx<=0;$('duNext').disabled=duIdx>=duWeeks.length-1;
- $('duWk').innerHTML=`<b>${duFmt(w.mon)} – ${duFmt(duAdd(w.mon,6))}${w.mon===tMon?' · tuần này':''}</b><small>${w.on?esc(w.dept)+' · Tuần '+w.wk:'Tuần nghỉ lâm sàng'}</small>`;
- $('duList').innerHTML=w.on?DUTY_SLOTS.map((lb,s)=>{const d=duAdd(w.mon,s<6?s:6),g=duG(team,w,s),isT=d===tm;
-  return `<div class="lc-it du-it ${isT?'live':''} ${s===6?'sep':''}" style="--a:${DUTY_COL}"><div class="lc-n">${g}</div><div class="lc-m"><div class="lc-name">${esc(DUTY_GROUPS[g])}</div><div class="lc-w">${lb} · ${duFmt(d)}</div></div>${isT?'<span class="lc-chip">'+I_FIRE+'Hôm nay</span>':''}</div>`}).join(''):'<div class="du-off">Tuần này không đi lâm sàng nên không tính lượt trực.<br>Lượt trực giữ nguyên, tuần đi tiếp theo tiếp tục người sau.</div>';
- $('duNote').textContent='Mỗi tuần 9 lượt (T2–T7, sáng/chiều/tối CN), nối tiếp từ tuần trước, kể cả khi sang khoa khác. Tuần đếm riêng theo từng khoa và chỉ tính khi đi.'}
+ $('duWk').innerHTML=`<b>${duFmt(w.mon)} – ${duFmt(duAdd(w.mon,6))}${w.mon===tMon?' · tuần này':''}</b><small>${w.on?(w.wk?esc(w.dept)+' · Tuần '+w.wk:'Tuần trực thêm'):'Tuần không trực'}</small>`;
+ const opts=(label,pre)=>`<option value="">${label}</option>`+Object.keys(DUTY_GROUPS).map(g=>`<option value="${pre}${g}">${g}. ${gName(g)}</option>`).join('');
+ const shown=w.slots.filter(x=>edit||slotGroups(x).length||x.st);
+ $('duList').innerHTML=shown.length&&(edit||w.on||shown.some(x=>x.g||x.add))?shown.map(x=>{
+  const gs=slotGroups(x),isT=x.d===tm,name=x.st==='off'?'Nghỉ · đã dời lượt':x.st==='del'?'Đã xóa lượt':gs.length?gs.map(gName).join(' và '):'Chưa có ai';
+  return `<div class="lc-it du-it ${isT?'live':''} ${x.s===6?'sep':''}" style="--a:${DUTY_COL}"><div class="lc-n">${gs[0]||'–'}</div><div class="lc-m"><div class="lc-name">${name}</div><div class="lc-w">${DUTY_SLOTS[x.s]} · ${duFmt(x.d)}${x.st==='set'?' · đã đổi':''}${x.add?' · có thêm nhóm':''}</div>${edit?`<div class="du-act" data-key="${x.key}">${w.on&&x.st!=='off'?'<button data-op="off">Nghỉ, dời lịch</button>':''}${x.st!=='del'&&gs.length?'<button data-op="del">Xóa lượt</button>':''}<select aria-label="Đổi nhóm">${opts('Đổi nhóm','set:')}</select><select aria-label="Thêm nhóm">${opts('Thêm nhóm','add:')}</select>${x.st||x.add?'<button data-op="reset">Về mặc định</button>':''}</div>`:''}</div>${isT&&!edit?'<span class="lc-chip">'+I_FIRE+'Hôm nay</span>':''}</div>`}).join(''):'<div class="du-off">Tuần này không trực nên không tính lượt.<br>Lượt giữ nguyên, tuần trực tiếp theo tiếp tục người sau.</div>';
+ $('duTools').hidden=!edit;
+ if(edit)$('duTools').innerHTML=`<button data-w="toggle">${w.on?'Xóa tuần này (dời sang tuần sau)':'Thêm tuần này vào lịch trực'}</button>${ts.some(x=>x.g&&cw.on)?'<button data-w="today">Hôm nay nghỉ</button>':''}${w.changed?'<button data-w="reset">Tuần về mặc định</button>':''}<label>Thêm tuần chứa ngày <input type="date" id="duAddDate"></label>`;
+ $('duEditBtn').textContent=duEdit?'Xong':'Chỉnh lịch';
+ $('duNote').textContent='Mỗi tuần 9 lượt (T2–T7, sáng/chiều/tối CN), nối tiếp từ tuần trước, kể cả khi sang khoa khác.'}
+
+async function loadCfg(){
+ try{const r=await fetch(FB+'.json',{cache:'no-store'});if(!r.ok)return;const v=(await r.json())||{};
+  if(JSON.stringify(v)===JSON.stringify(CFG))return;CFG=v;lsSet('nt_lich',v);applyCfg()}catch(e){}}
+function applyCfg(){buildLC();lcRender();dutyRender(false)}
+async function save(patch,msg){
+ if(!isAdm()){toast('Chỉ ADM mới chỉnh được');return false}
+ try{const r=await fetch(FB+'.json',{method:'PATCH',body:JSON.stringify(patch)});if(!r.ok)throw r.status;
+  await loadCfg();toast(msg||'Đã lưu');return true}
+ catch(e){toast(e===401||e===403?'Firebase từ chối ghi, kiểm tra Rules':'Chưa lưu được, kiểm tra mạng');return false}}
+const slotPath=key=>'slots/'+LCT+'/'+key;
+const slotNow=key=>Object.assign({},CFG.slots&&CFG.slots[LCT]&&CFG.slots[LCT][key]);
+function slotOp(key,op,g){
+ let e=slotNow(key);
+ if(op==='reset')e=null;else if(op==='add')e.add=g;else{e.m=op;if(op==='set')e.g=g;else delete e.g;if(op==='del')delete e.add}
+ save({[slotPath(key)]:e},op==='off'?'Đã cho nghỉ, lượt dời xuống':'Đã lưu')}
+$('duList').addEventListener('click',e=>{const x=e.target.closest('.du-act button');if(x)slotOp(x.parentNode.dataset.key,x.dataset.op)});
+$('duList').addEventListener('change',e=>{const x=e.target.closest('.du-act select');if(!x||!x.value)return;const[op,g]=x.value.split(':');slotOp(x.parentNode.dataset.key,op,+g)});
+$('duTools').addEventListener('click',e=>{const x=e.target.closest('button[data-w]');if(!x)return;const w=duWeeks[duIdx],t=x.dataset.w,p='weeks/'+LCT+'/'+w.mk;
+ if(t==='toggle')save({[p]:!w.on},w.on?'Đã xóa tuần, lượt dời sang tuần sau':'Đã thêm tuần trực');
+ else if(t==='reset')save({[p]:null});
+ else{const td=ymd(Date.now()),cw=duWeeks.find(z=>z.mon===duMon(Date.now())),patch={};
+  cw.slots.filter(z=>ymd(z.d)===td&&z.g).forEach(z=>patch[slotPath(z.key)]=Object.assign(slotNow(z.key),{m:'off',g:null}));
+  save(patch,'Hôm nay nghỉ, lượt dời xuống')}});
+$('duTools').addEventListener('change',e=>{if(e.target.id!=='duAddDate'||!e.target.value)return;const mon=duMon(lcT(e.target.value));
+ save({['weeks/'+LCT+'/'+ymd(mon)]:true},'Đã thêm tuần trực').then(ok=>{const i=duWeeks.findIndex(w=>w.mon===mon);if(ok&&i>=0){duIdx=i;dutyRender(false)}})});
+$('duEditBtn').onclick=()=>{duEdit=!duEdit;dutyRender(false)};
 $('duPrev').onclick=()=>{if(duIdx>0){duIdx--;dutyRender(false)}};
 $('duNext').onclick=()=>{if(duIdx<duWeeks.length-1){duIdx++;dutyRender(false)}};
-dutyRender(true);let duDay=new Date().toDateString();setInterval(()=>{if(new Date().toDateString()!==duDay){duDay=new Date().toDateString();dutyRender(true)}},60000);
+
+// ----- chỉnh lịch lâm sàng theo số tuần -----
+const lcForm=$('lcEdit');
+const lcRow=it=>`<div class="lc-row" data-c="${it.c}"><input class="in" data-f="k" value="${esc(it.k)}" placeholder="Tên khoa" aria-label="Tên khoa"><input class="in" data-f="w" value="${esc(it.w)}" placeholder="Tuần, vd 24–25, 28" aria-label="Tuần"><input class="in" data-f="n" value="${esc(it.n||'')}" placeholder="Ghi chú (TH…)" aria-label="Ghi chú"><button type="button" data-a="rm">Xóa đợt</button><small></small></div>`;
+function lcPreview(){
+ const an=$('lcAnchor').value||ANCHOR;
+ lcForm.querySelectorAll('.lc-row').forEach(row=>{const w=parseWeeks(row.querySelector('[data-f=w]').value);
+  row.querySelector('small').textContent=w?weekDates(w,an).map(lcRange).join(' ; '):'Nhập số tuần, ví dụ 22–23 hoặc 24–25, 28–29'})}
+function lcOpen(){
+ lcForm.innerHTML=`<p class="muted">Đang chỉnh Tổ ${LCT}. Nhập số tuần, ngày tự tính.</p><label>Tuần ${ANCHOR_WEEK} bắt đầu từ <input type="date" id="lcAnchor" value="${CFG.anchor||ANCHOR}"></label><div id="lcRows">${LC[LCT].map(lcRow).join('')}</div><div class="du-act"><button type="button" data-a="add">Thêm đợt</button><button type="button" data-a="save">Lưu lịch</button><button type="button" data-a="def">Về lịch gốc</button></div>`;
+ lcPreview()}
+function lcSetEdit(v){lcEditing=v;lcForm.hidden=!v;$('lcEditBtn').textContent=v?'Đóng':'Chỉnh lịch';if(v)lcOpen()}
+$('lcEditBtn').onclick=()=>lcSetEdit(!lcEditing);
+lcForm.addEventListener('input',lcPreview);
+lcForm.addEventListener('click',async e=>{const x=e.target.closest('[data-a]');if(!x)return;const a=x.dataset.a;
+ if(a==='add'){$('lcRows').insertAdjacentHTML('beforeend',lcRow({k:'',w:'',n:'',c:'#4F6BED'}));lcPreview()}
+ else if(a==='rm'){if(lcForm.querySelectorAll('.lc-row').length>1)x.closest('.lc-row').remove();else toast('Cần giữ ít nhất một đợt')}
+ else if(a==='def'){if(await save({['clin/'+LCT]:null,anchor:null},'Đã về lịch gốc'))lcSetEdit(false)}
+ else{const list=[];for(const row of lcForm.querySelectorAll('.lc-row')){const f=n=>row.querySelector(`[data-f=${n}]`).value.trim();
+   if(!f('k')||!parseWeeks(f('w'))){toast('Mỗi đợt cần tên khoa và số tuần đúng');return}
+   list.push({k:f('k'),w:f('w'),n:f('n'),c:row.dataset.c})}
+  const an=$('lcAnchor').value;
+  if(await save({['clin/'+LCT]:list,anchor:an?ymd(duMon(lcT(an))):null},'Đã lưu lịch lâm sàng'))lcSetEdit(false)}});
+$('lcTeam').addEventListener('click',()=>{if(lcEditing)lcOpen()});
+
+function admUI(){const a=isAdm();document.querySelectorAll('.adm-only').forEach(x=>x.hidden=!a);if(!a){duEdit=false;lcSetEdit(false)}}
+addEventListener('storage',e=>{if(e.key==='lumi_session'){admUI();dutyRender(false)}});
+buildLC();lcRender();admUI();dutyRender(true);loadCfg();
+try{const es=new EventSource(FB+'.json');es.addEventListener('put',loadCfg);es.addEventListener('patch',loadCfg)}catch(e){}
+setInterval(loadCfg,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadCfg()});
+setInterval(()=>{if(new Date().toDateString()!==duDays){duDays=new Date().toDateString();dutyRender(true)}},60000);
 
 // thanh gợi ý đầu trang (cuộn thủ công, chạy được trên Safari/iOS cũ)
 function qnScroll(y){const y0=window.pageYOffset||document.documentElement.scrollTop||0,d=y-y0,t0=Date.now(),D=350;
