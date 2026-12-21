@@ -788,14 +788,37 @@ function dutyRender(reset){
   const gs=slotGroups(x),isT=x.d===tm,name=x.st==='off'?'Nghỉ · đã dời lượt':x.st==='del'?'Đã xóa lượt':gs.length?gs.map(gName).join(' và '):'Chưa có ai';
   return `<div class="lc-it du-it ${isT?'live':''} ${x.s===6?'sep':''}" style="--a:${DUTY_COL}"><div class="lc-n">${gs[0]||'–'}</div><div class="lc-m"><div class="lc-name">${name}</div><div class="lc-w">${DUTY_SLOTS[x.s]} · ${duFmt(x.d)}${x.st==='set'?' · đã đổi':''}${x.add?' · có thêm nhóm':''}</div>${edit?`<div class="du-act" data-key="${x.key}">${w.on&&x.st!=='off'?'<button data-op="off">Nghỉ, dời lịch</button>':''}${x.st!=='del'&&gs.length?'<button data-op="del">Xóa lượt</button>':''}<select aria-label="Đổi nhóm">${opts('Đổi nhóm','set:')}</select><select aria-label="Thêm nhóm">${opts('Thêm nhóm','add:')}</select>${x.st||x.add?'<button data-op="reset">Về mặc định</button>':''}</div>`:''}</div>${isT&&!edit?'<span class="lc-chip">'+I_FIRE+'Hôm nay</span>':''}</div>`}).join(''):'<div class="du-off">Tuần này không trực nên không tính lượt.<br>Lượt giữ nguyên, tuần trực tiếp theo tiếp tục người sau.</div>';
  $('duTools').hidden=!edit;
- if(edit)$('duTools').innerHTML=`<button data-w="toggle">${w.on?'Xóa tuần này (dời sang tuần sau)':'Thêm tuần này vào lịch trực'}</button>${ts.some(x=>x.g&&cw.on)?'<button data-w="today">Hôm nay nghỉ</button>':''}${w.changed?'<button data-w="reset">Tuần về mặc định</button>':''}<label>Thêm tuần chứa ngày <input type="date" id="duAddDate"></label>`;
+ if(!edit&&$('duNames'))$('duNames').hidden=true;
+ if(edit)$('duTools').innerHTML=`<button data-names>Sửa tên người trực</button><button data-w="toggle">${w.on?'Xóa tuần này (dời sang tuần sau)':'Thêm tuần này vào lịch trực'}</button>${ts.some(x=>x.g&&cw.on)?'<button data-w="today">Hôm nay nghỉ</button>':''}${w.changed?'<button data-w="reset">Tuần về mặc định</button>':''}<label>Thêm tuần chứa ngày <input type="date" id="duAddDate"></label>`;
  $('duEditBtn').textContent=duEdit?'Xong':'Chỉnh lịch';
  $('duNote').textContent='Mỗi tuần 9 lượt (T2–T7, sáng/chiều/tối CN), nối tiếp từ tuần trước, kể cả khi sang khoa khác.'}
+
+// ----- đổi / xóa tên người trực (ADM), lưu ở lich/names -----
+const DG_DEF=Object.assign({},DUTY_GROUPS);
+function applyNames(){const n=CFG.names||{};Object.keys(DG_DEF).forEach(g=>{const v=n['g'+g];DUTY_GROUPS[g]=v==null?DG_DEF[g]:String(v)||'Chưa có ai'})}
+$('duTools').insertAdjacentHTML('afterend','<div id="duNames" hidden></div>');
+const dnBox=$('duNames');
+const dnRow=v=>`<div class="dn-row" style="display:flex;gap:8px;margin:6px 0"><input class="in" value="${esc(v)}" placeholder="Tên" aria-label="Tên người trực" style="flex:1;min-width:0;margin:0"><button type="button" data-n="del" aria-label="Xóa tên">Xóa</button></div>`;
+function dnOpen(){
+ dnBox.innerHTML=Object.keys(DG_DEF).map(g=>{const v=CFG.names&&CFG.names['g'+g],s=v==null?DG_DEF[g]:String(v);
+  return `<div class="dn-g" data-g="${g}" style="margin-top:14px"><b>Nhóm ${g}</b><div class="dn-list">${s.split('+').map(x=>x.trim()).filter(Boolean).map(dnRow).join('')}</div><div class="du-act"><button type="button" data-n="add">+ Thêm người</button></div></div>`}).join('')
+  +'<div class="du-act" style="margin-top:14px"><button type="button" data-n="save">Lưu tên</button><button type="button" data-n="def">Về tên gốc</button><button type="button" data-n="close">Đóng</button></div>';
+ dnBox.hidden=false}
+dnBox.addEventListener('click',async e=>{const b=e.target.closest('button[data-n]');if(!b)return;const a=b.dataset.n;
+ if(a==='del')b.closest('.dn-row').remove();
+ else if(a==='add'){const l=b.closest('.dn-g').querySelector('.dn-list');l.insertAdjacentHTML('beforeend',dnRow(''));l.lastElementChild.querySelector('input').focus()}
+ else if(a==='close')dnBox.hidden=true;
+ else if(a==='def'){if(confirm('Bỏ hết tên đã sửa, về danh sách gốc?')&&await save({names:null},'Đã về tên gốc'))dnBox.hidden=true}
+ else{const patch={};dnBox.querySelectorAll('.dn-g').forEach(x=>{const g=x.dataset.g,v=[...x.querySelectorAll('input')].map(i=>i.value.replace(/[+|]/g,' ').trim()).filter(Boolean).join(' + ');
+    const old=CFG.names&&CFG.names['g'+g];if(v!==(old==null?DG_DEF[g]:String(old)))patch['names/g'+g]=v});
+  if(!Object.keys(patch).length){toast('Chưa đổi gì');return}
+  if(await save(patch,'Đã lưu tên'))dnBox.hidden=true}});
+$('duTools').addEventListener('click',e=>{if(e.target.closest('button[data-names]'))dnOpen()});
 
 async function loadCfg(){
  try{const r=await fetch(FB+'.json',{cache:'no-store'});if(!r.ok)return;const v=(await r.json())||{};
   if(JSON.stringify(v)===JSON.stringify(CFG))return;CFG=v;lsSet('nt_lich',v);applyCfg()}catch(e){}}
-function applyCfg(){buildLC();lcRender();dutyRender(false)}
+function applyCfg(){applyNames();buildLC();lcRender();dutyRender(false)}
 async function save(patch,msg){
  if(!isAdm()){toast('Chỉ ADM mới chỉnh được');return false}
  try{const r=await fetch(FB+'.json',{method:'PATCH',body:JSON.stringify(patch)});if(!r.ok)throw r.status;
@@ -861,7 +884,7 @@ $('lcTeam').addEventListener('click',()=>{if(lcEditing)lcOpen()});
 
 function admUI(){const a=isAdm();document.querySelectorAll('.adm-only').forEach(x=>x.hidden=!a);if(!a){duEdit=false;lcSetEdit(false)}}
 addEventListener('storage',e=>{if(e.key==='lumi_session'){admUI();dutyRender(false)}});
-buildLC();lcRender();admUI();dutyRender(true);loadCfg();
+applyNames();buildLC();lcRender();admUI();dutyRender(true);loadCfg();
 try{const es=new EventSource(FB+'.json');es.addEventListener('put',loadCfg);es.addEventListener('patch',loadCfg)}catch(e){}
 setInterval(loadCfg,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadCfg()});
 setInterval(()=>{if(new Date().toDateString()!==duDays){duDays=new Date().toDateString();dutyRender(true)}},60000);
