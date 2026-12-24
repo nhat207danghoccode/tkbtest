@@ -1,5 +1,5 @@
 /* Offline cho web động — NETWORK-FIRST: có mạng luôn lấy bản mới nhất, mất mạng mới dùng bản đã lưu */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'tkb-' + VERSION;
 const PRECACHE = ["./", "./index.html"];          // file có sẵn cùng thư mục, tải trước khi cài
 const NET_TIMEOUT = 5000;               // mạng chậm hơn 5s mà đã có bản lưu -> hiện bản lưu trước, mạng về sau vẫn cập nhật ngầm
@@ -55,7 +55,7 @@ function networkFirst(e, req) {
   return new Promise(resolve => {
     let done = false;
     const finish = r => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
-    const net = fetch(req).then(async res => {
+    const net = fetch(req, { cache: 'no-cache' }).then(async res => {   // luôn hỏi lại máy chủ, không dùng bản HTTP cache 10 phút của GitHub Pages
       if (res && (res.ok || res.type === 'opaque')) {
         const c = await caches.open(CACHE);
         await c.put(keyOf(req), res.clone());
