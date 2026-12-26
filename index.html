@@ -1015,7 +1015,7 @@ html body.v-study .bnav.open~.nav-handle{display:none}
   <button data-go="util"><span class="ic"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>Tiện ích</button>
 </nav>
 <button class="nav-handle" id="navHandle" type="button" aria-label="Hiện thanh tab"></button>
-<iframe class="study-frame" id="studyFrame" title="Ôn tập" allow="fullscreen"></iframe>
+
 <iframe class="map-frame" id="mapFrame" title="Sơ đồ bệnh viện" allow="fullscreen"></iframe>
 <iframe class="util-frame" id="utilFrame" title="Tiện ích · Nghe nhạc" allow="autoplay; fullscreen"></iframe>
 <section class="notif" id="notifView"><div class="notif-in">
@@ -1726,7 +1726,7 @@ const _load=load;load=function(){updLabel();return _load.apply(this,arguments)};
 const sw=document.getElementById('autoSwitch');if(sw&&!sw.querySelector('i'))sw.innerHTML='<i></i>';
 new MutationObserver(()=>{if(!sw.querySelector('i'))sw.innerHTML='<i></i>'}).observe(sw,{childList:true});
 document.querySelector('.status-badge .refresh').onclick=()=>{try{load()}catch(e){}};
-const KEY='tkb_study_log',STUDY_URL='tn.html',MAP_URL='bv.html';
+const KEY='tkb_study_log',STUDY_URL='https://nhat207danghoccode.github.io/vaicanho/',MAP_URL='bv.html';
 const load_=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'{"log":[],"seen":0}')}catch(e){return{log:[],seen:0}}};
 const save_=d=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}};
 let view='home',cur=null;
@@ -1755,11 +1755,11 @@ function renderNotif(){
 const tellUtil=()=>{const uf=document.getElementById('utilFrame');try{uf&&uf.contentWindow&&uf.contentWindow.postMessage({tkbVisible:view==='util'},'*')}catch(e){}};
 document.getElementById('utilFrame').addEventListener('load',tellUtil);
 function go(g){
+  if(g==='study'){location.href=STUDY_URL;return}
   if(view==='study'&&g!=='study')commit(true);
   view=g;document.body.classList.toggle('v-study',g==='study');document.body.classList.toggle('v-notif',g==='notif');document.body.classList.toggle('v-map',g==='map');document.body.classList.toggle('v-util',g==='util');
   document.querySelectorAll('#bnav button').forEach(x=>x.classList.toggle('on',x.dataset.go===g));
   clearTimeout(nt);nav.classList.remove('open');nav.classList.add('force');
-  if(g==='study'){const fr=document.getElementById('studyFrame');if(!fr.src)fr.src=STUDY_URL;startSession()}
   if(g==='map'){const mf=document.getElementById('mapFrame');if(!mf.getAttribute('src'))mf.src=MAP_URL}
   if(g==='util'){const uf=document.getElementById('utilFrame');if(!uf.getAttribute('src'))uf.src='nhac.html'}
   if(g==='notif'){const d=load_();d.seen=d.log.length;save_(d);renderNotif()}
