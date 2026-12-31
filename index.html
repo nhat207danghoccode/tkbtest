@@ -1267,7 +1267,16 @@ async function liveJSON(path){
   }finally{clearTimeout(t)}
 }
 async function getLive(weekStart){
-  const {year,sem}=termOf(weekStart);
+  const {year}=termOf(weekStart);
+  // Ranh giới học kỳ không cố định theo tháng: hỏi cả 2 HK rồi gộp, bỏ dòng trùng
+  const res=await Promise.allSettled(['1','2'].map(sem=>getLiveSem(weekStart,year,sem)));
+  const ok=res.filter(x=>x.status==='fulfilled').map(x=>x.value);
+  if(!ok.length)throw res[0].reason;
+  const all=[...new Map(ok.flat().map(r=>[JSON.stringify(r),r])).values()];
+  saveLive(weekStart,all);
+  return {ok:true,data:all,source:'live'};
+}
+async function getLiveSem(weekStart,year,sem){
   const q=o=>new URLSearchParams(o).toString();
   let data=await liveJSON('/api/attendance/general-schedules/week?'+q({date:weekStart,schoolYear:year,semester:sem}));
   if(data===null){
@@ -1279,9 +1288,8 @@ async function getLive(weekStart){
     }
     data=(await Promise.all(jobs)).flat();
   }
-  if(!normalizeRows(findRows(data)).length)throw new Error('Live không có dữ liệu');
-  saveLive(weekStart,findRows(data));
-  return {ok:true,data,source:'live'};
+  if(!normalizeRows(findRows(data)).some(r=>r._date>=weekStart&&r._date<=addDays(weekStart,6)))throw new Error('Live không có dữ liệu');
+  return findRows(data);
 }
 async function getFile(weekStart){
   const url=`./data/week-${weekStart}.json?v=${Date.now()}`;
@@ -1306,8 +1314,9 @@ function loadLive(ws){
   }catch(e){}
   return null;
 }
+let liveErr='';
 async function getSnapshot(weekStart){
-  try{return await getLive(weekStart)}catch(e){/* live lỗi -> dùng bản lưu */}
+  try{const s=await getLive(weekStart);liveErr='';return s}catch(e){liveErr=e.name==='AbortError'?'quá thời gian chờ':(e.message||'lỗi mạng')}
   try{return await getFile(weekStart)}catch(e){
     const c=loadLive(weekStart);if(c)return c;
     throw e;
@@ -1465,6 +1474,7 @@ async function load(){
     rows=normalizeRows(findRows(snap.data));
     render();
     setStatus(snap.source==='live'?'Trực tiếp':snap.source==='cache'?'Offline · đã lưu':'Bản lưu','ok');
+    if(snap.source!=='live'&&liveErr)setStatus((snap.source==='cache'?'Đã lưu':'Bản lưu cũ')+' · '+liveErr,'error');
     const n=new Date();
     $('updateTime').textContent=`${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`;
   }catch(e){
