@@ -2,7 +2,7 @@
   "name": "TKB",
   "short_name": "TKB",
   "start_url": "./index.html",
-  "scope": "./",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#f0f2f8",
   "theme_color": "#4f46e5",
