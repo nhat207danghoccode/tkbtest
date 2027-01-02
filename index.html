@@ -2,6 +2,8 @@
 <html lang="vi" data-theme="light">
 <head>
 <meta charset="utf-8">
+<style id="boot">html{background:#f7f4fd}html:not(.ready) body>*{visibility:hidden!important}.wrap svg{width:18px;height:18px}</style>
+<script>setTimeout(function(){document.documentElement.classList.add('ready')},5000)</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#f4f5f8">
 <title>Thời khóa biểu · CĐ Y tế Hà Tĩnh</title>
@@ -2152,7 +2154,7 @@ body.v3-score .v3open{display:block}
 </style>
 <script>
 (()=>{
-const SRC={study:'https://nhat207danghoccode.github.io/vaicanho/',score:'https://sinhvien.cdytehatinh.edu.vn/Login.aspx'},B=document.body;
+const SRC={study:'https://nhat207danghoccode.github.io/vaicanho/',score:'https://sinhvien.cdytehatinh.edu.vn/KetQuaHocTap.aspx'},B=document.body;
 
 const bar=document.createElement('nav');bar.className='v3tab';
 bar.innerHTML=['home','study','map','util','score'].map(k=>{const b=document.querySelector(`.v3side [data-v3="${k}"]`);return `<button type="button" data-v3="${k}">${b.querySelector('svg').outerHTML}${k==='map'?'Sơ đồ BV':b.textContent}</button>`}).join('');
@@ -2166,5 +2168,6 @@ addEventListener('pageshow',()=>{B.classList.remove('v3-study','v3-score');mark(
 new MutationObserver(mark).observe(B,{attributes:true,attributeFilter:['class']});
 })();
 </script>
+<script>document.documentElement.classList.add('ready')</script>
 </body>
 </html>
